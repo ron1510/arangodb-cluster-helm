@@ -1,0 +1,114 @@
+# Supply an approved 3.11 patch tag and its real digest. Empty required fields
+# intentionally prevent an accidental installation with fabricated credentials.
+image:
+  repository: docker.io/library/arangodb
+  tag: "3.11.14"
+  digest: ""
+  pullPolicy: IfNotPresent
+imagePullSecrets: []
+nameOverride: ""
+fullnameOverride: ""
+clusterDomain: cluster.local
+serviceAccount:
+  create: true
+  name: ""
+
+database:
+  # Match the source's stored ICU language before initializing the target.
+  # Changing this after first boot does not migrate existing collation/indexes.
+  icuLanguage: en_US
+
+auth:
+  jwt:
+    existingSecret: ""
+    key: jwtSecret
+  admin:
+    existingSecret: ""
+    usernameKey: username
+    passwordKey: password
+  # Optional JSON array of {username,password,databases:{database:"ro"|"rw"}}.
+  # Grants are configured without creating application databases.
+  applicationUsers:
+    existingSecret: ""
+    key: users.json
+
+clientAccess:
+  # Enable only after bootstrap and migration/validation. Headless/internal Pod
+  # endpoints still exist; this switch is not a network isolation boundary.
+  enabled: false
+
+persistence:
+  storageClass: ""
+
+agents:
+  replicas: 3
+  persistence:
+    size: 2Gi
+  resources:
+    requests: {cpu: 500m, memory: 1Gi}
+    limits: {cpu: 500m, memory: 1Gi}
+  nodeSelector: {}
+  tolerations: []
+
+dbServers:
+  replicas: 3
+  persistence:
+    size: 32Gi
+  resources:
+    requests: {cpu: "2", memory: 8Gi}
+    limits: {cpu: "2", memory: 8Gi}
+  nodeSelector: {}
+  tolerations: []
+
+coordinators:
+  replicas: 2
+  resources:
+    requests: {cpu: "2", memory: 4Gi}
+    limits: {cpu: "2", memory: 4Gi}
+  nodeSelector: {}
+  tolerations: []
+  terminationGracePeriodSeconds: 600
+  drain:
+    endpointPropagationSeconds: 10
+    timeoutSeconds: 540
+
+bootstrap:
+  enabled: true
+  # Change to rerun after changing mounted Secret contents. The Job is also
+  # renamed when its image/configuration/scripts change, avoiding immutable Jobs.
+  runId: "1"
+  activeDeadlineSeconds: 1200
+  resources:
+    requests: {cpu: 100m, memory: 256Mi}
+    limits: {cpu: 500m, memory: 512Mi}
+
+tests:
+  enabled: true
+  timeoutSeconds: 300
+
+probes:
+  startup:
+    periodSeconds: 10
+    timeoutSeconds: 3
+    failureThreshold: 180
+  readiness:
+    periodSeconds: 15
+    timeoutSeconds: 10
+    failureThreshold: 2
+  liveness:
+    periodSeconds: 30
+    timeoutSeconds: 3
+    failureThreshold: 5
+
+scheduling:
+  # Requires three eligible workers. This is intentional for Agency quorum and
+  # RF2 placement; it can be relaxed explicitly for non-HA development clusters.
+  requiredAntiAffinity: true
+  topologyKey: kubernetes.io/hostname
+
+networkPolicy:
+  enabled: false
+  # Namespace-local client Pods match these labels when policy is enabled.
+  clientPodSelector: {arangodb-client: "true"}
+  # Maintenance Jobs remain allowed while application client access is disabled.
+  maintenancePodSelector: {arangodb-maintenance: "true"}

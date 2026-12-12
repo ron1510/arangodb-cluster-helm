@@ -1,0 +1,24 @@
+{
+  "endpoint": "http://127.0.0.1:8529",
+  "database": "REPLACE_WITH_APPLICATION_DATABASE",
+  "expectedVersion": "REPLACE_WITH_EXACT_SOURCE_3.11_PATCH",
+  "usernameFile": "./secrets/benchmark-username",
+  "passwordFile": "./secrets/benchmark-password",
+  "queries": [
+    {
+      "name": "replace-with-representative-deep-traversal",
+      "query": "FOR vertex IN 1..7 OUTBOUND @start GRAPH @graph RETURN vertex._key",
+      "bindVars": { "start": "REPLACE_COLLECTION/REPLACE_KEY", "graph": "REPLACE_GRAPH" }
+    }
+  ],
+  "concurrency": [1, 4, 8, 16, 32, 64],
+  "warmupSeconds": 10,
+  "durationSeconds": 30,
+  "requestTimeoutMs": 15000,
+  "queryTimeoutMs": 30000,
+  "maxRunSeconds": 900,
+  "batchSize": 1000,
+  "memoryLimit": 134217728,
+  "maxQueryRuntimeSeconds": 25,
+  "metrics": []
+}

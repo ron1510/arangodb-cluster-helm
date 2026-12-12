@@ -1,0 +1,43 @@
+{{- range $role := list "agents" "dbservers" "coordinators" }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "arangodb.fullname" $ }}-{{ $role }}
+  namespace: {{ $.Release.Namespace }}
+  labels:
+    {{- include "arangodb.labels" $ | nindent 4 }}
+    app.kubernetes.io/component: {{ $role }}
+spec:
+  clusterIP: None
+  publishNotReadyAddresses: true
+  selector:
+    {{- include "arangodb.selectorLabels" $ | nindent 4 }}
+    app.kubernetes.io/component: {{ $role }}
+  ports:
+    - name: arango
+      port: 8529
+      targetPort: arango
+      protocol: TCP
+{{- end }}
+{{- if .Values.clientAccess.enabled }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "arangodb.fullname" . }}
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "arangodb.labels" . | nindent 4 }}
+    app.kubernetes.io/component: client
+spec:
+  type: ClusterIP
+  selector:
+    {{- include "arangodb.selectorLabels" . | nindent 4 }}
+    app.kubernetes.io/component: coordinators
+  ports:
+    - name: arango
+      port: 8529
+      targetPort: arango
+      protocol: TCP
+{{- end }}

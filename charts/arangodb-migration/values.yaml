@@ -1,0 +1,57 @@
+image:
+  repository: arangodb
+  tag: ""
+  digest: ""
+  pullPolicy: IfNotPresent
+imagePullSecrets: []
+phase: preflight
+runId: ""
+# Explicit 3.11.x patch, identical to image.tag and both live servers.
+expectedVersion: ""
+databases: []
+dump:
+  existingClaim: ""
+  mountPath: /dump
+# Required for dump/restore/verify; keep every writer stopped until cutover.
+writesPaused: false
+source:
+  endpoint: ""
+  auth:
+    existingSecret: ""
+    usernameKey: username
+    passwordKey: password
+target:
+  endpoint: ""
+  auth:
+    existingSecret: ""
+    usernameKey: username
+    passwordKey: password
+threads: 2
+verification:
+  # JSON array: [{database, name, query, bindVars, expected}]. Read-only AQL only.
+  queries: []
+  syncTimeoutSeconds: 600
+  minimumDBServers: 3
+serviceAccount:
+  create: true
+  name: ""
+podSecurityContext:
+  runAsNonRoot: true
+  seccompProfile:
+    type: RuntimeDefault
+securityContext:
+  allowPrivilegeEscalation: false
+  readOnlyRootFilesystem: true
+  capabilities:
+    drop: [ALL]
+resources:
+  requests:
+    cpu: 250m
+    memory: 512Mi
+  limits:
+    cpu: "2"
+    memory: 2Gi
+activeDeadlineSeconds: 14400
+nodeSelector: {}
+tolerations: []
+affinity: {}

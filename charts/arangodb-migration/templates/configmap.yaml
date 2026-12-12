@@ -1,0 +1,31 @@
+{{- include "migration.validate" . -}}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "migration.name" . }}-{{ .Values.phase }}-scripts
+  labels:
+    {{- include "migration.labels" . | nindent 4 }}
+data:
+  config.json: |
+    {{- dict "phase" .Values.phase "runId" .Values.runId "expectedVersion" .Values.expectedVersion "databases" .Values.databases "root" .Values.dump.mountPath "writesPaused" .Values.writesPaused "source" .Values.source.endpoint "target" .Values.target.endpoint "threads" .Values.threads "verification" .Values.verification | toPrettyJson | nindent 4 }}
+  engine.js: |
+    {{- .Files.Get "files/engine.js" | nindent 4 }}
+  run.js: |
+    {{- .Files.Get "files/run.js" | nindent 4 }}
+  run.sh: |
+    #!/bin/sh
+    set -eu
+    umask 077
+    export HOME=/tmp
+    # A sentinel preserves literal trailing newlines in Secret values. Separate
+    # assignments retain cat's failure status under set -e.
+    MIG_SOURCE_USERNAME="$(cat /auth/source/username && printf .)"
+    MIG_SOURCE_USERNAME="${MIG_SOURCE_USERNAME%.}"
+    MIG_SOURCE_PASSWORD="$(cat /auth/source/password && printf .)"
+    MIG_SOURCE_PASSWORD="${MIG_SOURCE_PASSWORD%.}"
+    MIG_TARGET_USERNAME="$(cat /auth/target/username && printf .)"
+    MIG_TARGET_USERNAME="${MIG_TARGET_USERNAME%.}"
+    MIG_TARGET_PASSWORD="$(cat /auth/target/password && printf .)"
+    MIG_TARGET_PASSWORD="${MIG_TARGET_PASSWORD%.}"
+    export MIG_SOURCE_USERNAME MIG_SOURCE_PASSWORD MIG_TARGET_USERNAME MIG_TARGET_PASSWORD
+    exec arangosh --configuration none --javascript.startup-directory /usr/share/arangodb3/js --javascript.allow-external-process-control true --log.output + --server.endpoint none --javascript.execute /scripts/run.js

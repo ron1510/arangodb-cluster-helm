@@ -1,0 +1,8 @@
+# Rendering fixture ONLY: this fabricated digest must never be deployed.
+image:
+  digest: sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+auth:
+  jwt: {existingSecret: fixture-jwt}
+  admin: {existingSecret: fixture-admin}
+persistence:
+  storageClass: fixture-storage

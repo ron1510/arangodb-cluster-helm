@@ -1,0 +1,64 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["image", "database", "auth", "persistence", "agents", "dbServers", "coordinators"],
+  "properties": {
+    "image": {
+      "type": "object", "additionalProperties": false,
+      "required": ["repository", "tag", "digest", "pullPolicy"],
+      "properties": {
+        "repository": {"type": "string", "minLength": 1, "pattern": "^[A-Za-z0-9][A-Za-z0-9./:_-]*$"},
+        "tag": {"type": "string", "pattern": "^3\\.11\\.[0-9]+(\\.[0-9]+|-[A-Za-z0-9.-]+)?$"},
+        "digest": {"type": "string", "pattern": "^sha256:[a-fA-F0-9]{64}$"},
+        "pullPolicy": {"enum": ["Always", "IfNotPresent", "Never"]}
+      }
+    },
+    "imagePullSecrets": {"type": "array", "items": {"type": "object", "additionalProperties": false, "required": ["name"], "properties": {"name": {"$ref": "#/definitions/name"}}}},
+    "nameOverride": {"type": "string", "maxLength": 40, "pattern": "^$|^[a-z0-9]([a-z0-9-]*[a-z0-9])?$"},
+    "fullnameOverride": {"type": "string", "maxLength": 40, "pattern": "^$|^[a-z0-9]([a-z0-9-]*[a-z0-9])?$"},
+    "clusterDomain": {"type": "string", "minLength": 1, "pattern": "^[a-z0-9][a-z0-9.-]*[a-z0-9]$"},
+    "serviceAccount": {"type": "object", "additionalProperties": false, "required": ["create", "name"], "properties": {"create": {"type": "boolean"}, "name": {"type": "string", "pattern": "^$|^[a-z0-9]([a-z0-9.-]*[a-z0-9])?$"}}},
+    "database": {"type": "object", "additionalProperties": false, "required": ["icuLanguage"], "properties": {"icuLanguage": {"type": "string", "minLength": 1, "pattern": "^[^\\r\\n#]+$", "not": {"pattern": "^\\s*$"}}}},
+    "auth": {
+      "type": "object", "additionalProperties": false, "required": ["jwt", "admin", "applicationUsers"],
+      "properties": {
+        "jwt": {"type": "object", "additionalProperties": false, "required": ["existingSecret", "key"], "properties": {"existingSecret": {"$ref": "#/definitions/name"}, "key": {"$ref": "#/definitions/secretKey"}}},
+        "admin": {"type": "object", "additionalProperties": false, "required": ["existingSecret", "usernameKey", "passwordKey"], "properties": {"existingSecret": {"$ref": "#/definitions/name"}, "usernameKey": {"$ref": "#/definitions/secretKey"}, "passwordKey": {"$ref": "#/definitions/secretKey"}}},
+        "applicationUsers": {"type": "object", "additionalProperties": false, "required": ["existingSecret", "key"], "properties": {"existingSecret": {"type": "string", "pattern": "^$|^[a-z0-9]([a-z0-9.-]*[a-z0-9])?$"}, "key": {"$ref": "#/definitions/secretKey"}}}
+      }
+    },
+    "clientAccess": {"type": "object", "additionalProperties": false, "required": ["enabled"], "properties": {"enabled": {"type": "boolean"}}},
+    "persistence": {"type": "object", "additionalProperties": false, "required": ["storageClass"], "properties": {"storageClass": {"$ref": "#/definitions/name"}}},
+    "agents": {"$ref": "#/definitions/durableRole"},
+    "dbServers": {"$ref": "#/definitions/durableRole"},
+    "coordinators": {
+      "type": "object", "additionalProperties": false,
+      "required": ["replicas", "resources", "nodeSelector", "tolerations", "terminationGracePeriodSeconds", "drain"],
+      "properties": {
+        "replicas": {"type": "integer", "minimum": 2},
+        "resources": {"$ref": "#/definitions/resources"},
+        "nodeSelector": {"$ref": "#/definitions/stringMap"},
+        "tolerations": {"type": "array", "items": {"type": "object"}},
+        "terminationGracePeriodSeconds": {"type": "integer", "minimum": 30},
+        "drain": {"type": "object", "additionalProperties": false, "required": ["endpointPropagationSeconds", "timeoutSeconds"], "properties": {"endpointPropagationSeconds": {"type": "integer", "minimum": 1}, "timeoutSeconds": {"type": "integer", "minimum": 1}}}
+      }
+    },
+    "bootstrap": {"type": "object", "additionalProperties": false, "required": ["enabled", "runId", "activeDeadlineSeconds", "resources"], "properties": {"enabled": {"type": "boolean"}, "runId": {"type": "string", "minLength": 1}, "activeDeadlineSeconds": {"type": "integer", "minimum": 60}, "resources": {"$ref": "#/definitions/resources"}}},
+    "tests": {"type": "object", "additionalProperties": false, "required": ["enabled", "timeoutSeconds"], "properties": {"enabled": {"type": "boolean"}, "timeoutSeconds": {"type": "integer", "minimum": 30}}},
+    "probes": {"type": "object", "additionalProperties": false, "required": ["startup", "readiness", "liveness"], "properties": {"startup": {"$ref": "#/definitions/probe"}, "readiness": {"$ref": "#/definitions/probe"}, "liveness": {"$ref": "#/definitions/probe"}}},
+    "scheduling": {"type": "object", "additionalProperties": false, "required": ["requiredAntiAffinity", "topologyKey"], "properties": {"requiredAntiAffinity": {"type": "boolean"}, "topologyKey": {"type": "string", "minLength": 1}}},
+    "networkPolicy": {"type": "object", "additionalProperties": false, "required": ["enabled", "clientPodSelector", "maintenancePodSelector"], "properties": {"enabled": {"type": "boolean"}, "clientPodSelector": {"$ref": "#/definitions/nonemptyStringMap"}, "maintenancePodSelector": {"$ref": "#/definitions/nonemptyStringMap"}}}
+  },
+  "definitions": {
+    "name": {"type": "string", "minLength": 1, "maxLength": 253, "pattern": "^[a-z0-9]([a-z0-9.-]*[a-z0-9])?$"},
+    "secretKey": {"type": "string", "minLength": 1, "pattern": "^[A-Za-z0-9._-]+$"},
+    "stringMap": {"type": "object", "additionalProperties": {"type": "string"}},
+    "nonemptyStringMap": {"type": "object", "minProperties": 1, "additionalProperties": {"type": "string"}},
+    "quantity": {"type": ["string", "number"], "pattern": "^[0-9]+(\\.[0-9]+)?([eE][+-]?[0-9]+|[EPTGMK]i?|m)?$"},
+    "resources": {"type": "object", "additionalProperties": false, "required": ["requests", "limits"], "properties": {"requests": {"$ref": "#/definitions/resourcePair"}, "limits": {"$ref": "#/definitions/resourcePair"}}},
+    "resourcePair": {"type": "object", "required": ["cpu", "memory"], "additionalProperties": false, "properties": {"cpu": {"$ref": "#/definitions/quantity"}, "memory": {"$ref": "#/definitions/quantity"}}},
+    "probe": {"type": "object", "additionalProperties": false, "required": ["periodSeconds", "timeoutSeconds", "failureThreshold"], "properties": {"periodSeconds": {"type": "integer", "minimum": 1}, "timeoutSeconds": {"type": "integer", "minimum": 1}, "failureThreshold": {"type": "integer", "minimum": 1}}},
+    "durableRole": {"type": "object", "additionalProperties": false, "required": ["replicas", "persistence", "resources", "nodeSelector", "tolerations"], "properties": {"replicas": {"type": "integer", "enum": [3]}, "persistence": {"type": "object", "additionalProperties": false, "required": ["size"], "properties": {"size": {"$ref": "#/definitions/quantity"}}}, "resources": {"$ref": "#/definitions/resources"}, "nodeSelector": {"$ref": "#/definitions/stringMap"}, "tolerations": {"type": "array", "items": {"type": "object"}}}}
+  }
+}

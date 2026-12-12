@@ -1,0 +1,7 @@
+apiVersion: v2
+name: arangodb
+description: Operator-free ArangoDB 3.11 Community cluster for restricted OpenShift
+type: application
+version: 0.1.0
+appVersion: "3.11.14"
+kubeVersion: ">=1.25.0-0"

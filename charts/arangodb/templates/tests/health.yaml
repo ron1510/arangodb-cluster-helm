@@ -1,0 +1,59 @@
+{{- if .Values.tests.enabled }}
+apiVersion: v1
+kind: Pod
+metadata:
+  name: {{ include "arangodb.fullname" . }}-health
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "arangodb.labels" . | nindent 4 }}
+    app.kubernetes.io/component: test
+  annotations:
+    helm.sh/hook: test
+    helm.sh/hook-delete-policy: before-hook-creation,hook-succeeded
+spec:
+  restartPolicy: Never
+  activeDeadlineSeconds: {{ add (int .Values.tests.timeoutSeconds) 30 }}
+  serviceAccountName: {{ include "arangodb.serviceAccountName" . }}
+  automountServiceAccountToken: false
+  securityContext:
+    {{- include "arangodb.podSecurityContext" . | nindent 4 }}
+  {{- with .Values.imagePullSecrets }}
+  imagePullSecrets:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+  containers:
+    - name: health
+      image: {{ include "arangodb.image" . | quote }}
+      imagePullPolicy: {{ .Values.image.pullPolicy }}
+      command: [/bin/sh, /opt/arangodb/run-health.sh]
+      env:
+        - name: ARANGO_ENDPOINT
+          value: {{ printf "tcp://%s-coordinators.%s.svc.%s:8529" (include "arangodb.fullname" .) .Release.Namespace .Values.clusterDomain | quote }}
+        - name: ARANGO_TEST_TIMEOUT
+          value: {{ .Values.tests.timeoutSeconds | quote }}
+        - name: ARANGO_EXPECTED_COORDINATORS
+          value: {{ .Values.coordinators.replicas | quote }}
+        {{- include "arangodb.resourceEnvironment" . | nindent 8 }}
+      securityContext:
+        {{- include "arangodb.containerSecurityContext" . | nindent 8 }}
+      resources:
+        {{- toYaml .Values.bootstrap.resources | nindent 8 }}
+      volumeMounts:
+        - {name: config, mountPath: /opt/arangodb, readOnly: true}
+        - {name: tmp, mountPath: /tmp}
+        - {name: admin, mountPath: /run/secrets/arangodb-admin, readOnly: true}
+  volumes:
+    - name: config
+      configMap:
+        name: {{ include "arangodb.fullname" . }}-config
+        defaultMode: 0444
+    - name: tmp
+      emptyDir: {sizeLimit: 256Mi}
+    - name: admin
+      secret:
+        secretName: {{ .Values.auth.admin.existingSecret | quote }}
+        defaultMode: 0444
+        items:
+          - {key: {{ .Values.auth.admin.usernameKey | quote }}, path: username}
+          - {key: {{ .Values.auth.admin.passwordKey | quote }}, path: password}
+{{- end }}

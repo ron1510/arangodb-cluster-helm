@@ -1,0 +1,19 @@
+ArangoDB 3.11 Community: {{ include "arangodb.fullname" . }}
+
+1. Wait for the normal bootstrap Job:
+   kubectl -n {{ .Release.Namespace }} wait --for=condition=complete job/{{ include "arangodb.fullname" . }}-bootstrap-{{ include "arangodb.bootstrapHash" . }} --timeout={{ .Values.bootstrap.activeDeadlineSeconds }}s
+   (Skip this command when bootstrap.enabled=false.)
+2. Run authenticated health checks:
+   helm test {{ .Release.Name }} -n {{ .Release.Namespace }} --logs --timeout={{ add (int .Values.tests.timeoutSeconds) 60 }}s
+3. Migrate and validate before enabling application access. Private endpoint:
+   tcp://{{ include "arangodb.fullname" . }}-coordinators.{{ .Release.Namespace }}.svc.{{ .Values.clusterDomain }}:8529
+{{ if .Values.clientAccess.enabled }}
+Client ClusterIP Service is enabled: {{ include "arangodb.fullname" . }}:8529
+{{ else }}
+Client ClusterIP Service is disabled (clientAccess.enabled=false).
+{{ end }}
+This chart uses plaintext HTTP with authentication. Internal/headless endpoints
+remain reachable according to namespace policy even while client access is off.
+No CRDs, operators, SCC grants, cluster-scoped RBAC, or API tokens are installed.
+Agent/DB-Server updates are OnDelete. PVCs survive uninstall; Helm rollback does
+not reverse data changes. Follow the documented maintenance/recovery procedure.

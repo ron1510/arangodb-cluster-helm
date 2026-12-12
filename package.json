@@ -1,0 +1,18 @@
+{
+  "name": "arangodb-restricted-openshift",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Operator-free ArangoDB 3.11 Helm deployment and migration tooling",
+  "type": "module",
+  "engines": { "node": ">=20" },
+  "scripts": {
+    "test": "node --test tests/charts/render.test.mjs tests/benchmark/benchmark.test.mjs tests/migration/engine.test.cjs",
+    "test:charts": "node --test tests/charts/render.test.mjs",
+    "test:benchmark": "node --test tests/benchmark/benchmark.test.mjs",
+    "test:migration": "node --test tests/migration/engine.test.cjs",
+    "test:runtime": "node tests/runtime/smoke.mjs"
+  },
+  "devDependencies": {
+    "yaml": "^2.8.1"
+  }
+}

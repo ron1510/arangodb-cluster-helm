@@ -1,0 +1,143 @@
+{{- range $role, $settings := dict "agents" .Values.agents "dbservers" .Values.dbServers }}
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: {{ include "arangodb.fullname" $ }}-{{ $role }}
+  namespace: {{ $.Release.Namespace }}
+  labels:
+    {{- include "arangodb.labels" $ | nindent 4 }}
+    app.kubernetes.io/component: {{ $role }}
+spec:
+  serviceName: {{ include "arangodb.fullname" $ }}-{{ $role }}
+  replicas: {{ $settings.replicas }}
+  # All Agents must start before the first one can join a size-three Agency.
+  podManagementPolicy: Parallel
+  updateStrategy:
+    type: OnDelete
+  revisionHistoryLimit: 3
+  selector:
+    matchLabels:
+      {{- include "arangodb.selectorLabels" $ | nindent 6 }}
+      app.kubernetes.io/component: {{ $role }}
+  template:
+    metadata:
+      labels:
+        {{- include "arangodb.selectorLabels" $ | nindent 8 }}
+        app.kubernetes.io/component: {{ $role }}
+      annotations:
+        checksum/config: {{ include (print $.Template.BasePath "/configmap.yaml") $ | sha256sum }}
+    spec:
+      serviceAccountName: {{ include "arangodb.serviceAccountName" $ }}
+      automountServiceAccountToken: false
+      terminationGracePeriodSeconds: 120
+      securityContext:
+        {{- include "arangodb.podSecurityContext" $ | nindent 8 }}
+      {{- with $.Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with $settings.nodeSelector }}
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with $settings.tolerations }}
+      tolerations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      affinity:
+        {{- include "arangodb.affinity" (dict "root" $ "role" $role) | nindent 8 }}
+      containers:
+        - name: arangodb
+          image: {{ include "arangodb.image" $ | quote }}
+          imagePullPolicy: {{ $.Values.image.pullPolicy }}
+          command: [arangod]
+          args:
+            - --configuration=/opt/arangodb/arangod.conf
+            {{- if eq $role "agents" }}
+            - --agency.activate=true
+            - --agency.size=3
+            - --agency.supervision=true
+            - {{ printf "--agency.my-address=tcp://$(POD_NAME).%s-agents.%s.svc.%s:8529" (include "arangodb.fullname" $) $.Release.Namespace $.Values.clusterDomain | quote }}
+            {{- range $i := until 3 }}
+            - {{ printf "--agency.endpoint=tcp://%s-agents-%d.%s-agents.%s.svc.%s:8529" (include "arangodb.fullname" $) $i (include "arangodb.fullname" $) $.Release.Namespace $.Values.clusterDomain | quote }}
+            {{- end }}
+            {{- else }}
+            - --cluster.my-role=DBSERVER
+            - {{ printf "--cluster.my-address=tcp://$(POD_NAME).%s-dbservers.%s.svc.%s:8529" (include "arangodb.fullname" $) $.Release.Namespace $.Values.clusterDomain | quote }}
+            {{- range $i := until 3 }}
+            - {{ printf "--cluster.agency-endpoint=tcp://%s-agents-%d.%s-agents.%s.svc.%s:8529" (include "arangodb.fullname" $) $i (include "arangodb.fullname" $) $.Release.Namespace $.Values.clusterDomain | quote }}
+            {{- end }}
+            {{- end }}
+          env:
+            - name: POD_NAME
+              valueFrom:
+                fieldRef:
+                  fieldPath: metadata.name
+            - name: ARANGO_ROLE
+              value: {{ eq $role "agents" | ternary "AGENT" "DBSERVER" | quote }}
+            {{- include "arangodb.resourceEnvironment" $ | nindent 12 }}
+          ports:
+            - name: arango
+              containerPort: 8529
+              protocol: TCP
+          securityContext:
+            {{- include "arangodb.containerSecurityContext" $ | nindent 12 }}
+          resources:
+            {{- toYaml $settings.resources | nindent 12 }}
+          startupProbe:
+            tcpSocket: {port: arango}
+            {{- toYaml $.Values.probes.startup | nindent 12 }}
+          livenessProbe:
+            tcpSocket: {port: arango}
+            {{- toYaml $.Values.probes.liveness | nindent 12 }}
+          readinessProbe:
+            exec:
+              command:
+                - arangosh
+                - --configuration=none
+                - --javascript.startup-directory=/usr/share/arangodb3/js
+                - --log.output=+
+                - --server.endpoint=tcp://127.0.0.1:8529
+                - --server.jwt-secret-keyfile=/run/secrets/arangodb-jwt/jwtSecret
+                - --server.connection-timeout=2
+                - --server.request-timeout=3
+                - --javascript.execute=/opt/arangodb/readiness.js
+            {{- toYaml $.Values.probes.readiness | nindent 12 }}
+          volumeMounts:
+            - {name: data, mountPath: /var/lib/arangodb3}
+            - {name: apps, mountPath: /var/lib/arangodb3-apps}
+            - {name: tmp, mountPath: /tmp}
+            - {name: config, mountPath: /opt/arangodb, readOnly: true}
+            - {name: jwt, mountPath: /run/secrets/arangodb-jwt, readOnly: true}
+      volumes:
+        - name: apps
+          emptyDir: {sizeLimit: 128Mi}
+        - name: tmp
+          emptyDir: {sizeLimit: 256Mi}
+        - name: config
+          configMap:
+            name: {{ include "arangodb.fullname" $ }}-config
+            defaultMode: 0444
+        - name: jwt
+          secret:
+            secretName: {{ $.Values.auth.jwt.existingSecret | quote }}
+            defaultMode: 0444
+            items:
+              - key: {{ $.Values.auth.jwt.key | quote }}
+                path: jwtSecret
+  # Kubernetes retains these PVCs when the StatefulSet is deleted. No automatic
+  # storage deletion, identity replacement, or destructive uninstall hook exists.
+  volumeClaimTemplates:
+    - metadata:
+        name: data
+        labels:
+          {{- include "arangodb.labels" $ | nindent 10 }}
+          app.kubernetes.io/component: {{ $role }}
+      spec:
+        accessModes: [ReadWriteOnce]
+        storageClassName: {{ $.Values.persistence.storageClass | quote }}
+        resources:
+          requests:
+            storage: {{ $settings.persistence.size | quote }}
+{{- end }}

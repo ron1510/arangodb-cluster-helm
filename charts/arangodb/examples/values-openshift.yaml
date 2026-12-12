@@ -1,0 +1,20 @@
+# Example only. Select the approved target patch to match the migration source.
+# The listed official 3.11.14 digest was resolved and smoke-tested locally; it is
+# not proof of SCC/storage compatibility in your OpenShift namespace.
+image:
+  repository: docker.io/library/arangodb
+  tag: "3.11.14"
+  digest: sha256:e83f37055170f647ebca1a09dd65ec850a578d8d4c9b90904de3359b909c1f16
+database:
+  # Inspect and match the source's stored ICU language before target first boot.
+  icuLanguage: en_US
+auth:
+  jwt:
+    existingSecret: arangodb-jwt
+  admin:
+    existingSecret: arangodb-admin
+persistence:
+  # REQUIRED: fill this with the namespace's approved RWO storage class.
+  storageClass: ""
+clientAccess:
+  enabled: false

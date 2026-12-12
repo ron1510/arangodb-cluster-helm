@@ -1,0 +1,16 @@
+{{- range $role := list "agents" "dbservers" "coordinators" }}
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: {{ include "arangodb.fullname" $ }}-{{ $role }}
+  namespace: {{ $.Release.Namespace }}
+  labels:
+    {{- include "arangodb.labels" $ | nindent 4 }}
+spec:
+  minAvailable: {{ eq $role "coordinators" | ternary 1 2 }}
+  selector:
+    matchLabels:
+      {{- include "arangodb.selectorLabels" $ | nindent 6 }}
+      app.kubernetes.io/component: {{ $role }}
+{{- end }}

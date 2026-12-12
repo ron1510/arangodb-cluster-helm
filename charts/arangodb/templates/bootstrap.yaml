@@ -1,0 +1,79 @@
+{{- if .Values.bootstrap.enabled }}
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: {{ include "arangodb.fullname" . }}-bootstrap-{{ include "arangodb.bootstrapHash" . }}
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "arangodb.labels" . | nindent 4 }}
+    app.kubernetes.io/component: bootstrap
+spec:
+  activeDeadlineSeconds: {{ .Values.bootstrap.activeDeadlineSeconds }}
+  backoffLimit: 2
+  template:
+    metadata:
+      labels:
+        {{- include "arangodb.selectorLabels" . | nindent 8 }}
+        app.kubernetes.io/component: bootstrap
+    spec:
+      restartPolicy: Never
+      serviceAccountName: {{ include "arangodb.serviceAccountName" . }}
+      automountServiceAccountToken: false
+      securityContext:
+        {{- include "arangodb.podSecurityContext" . | nindent 8 }}
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      containers:
+        - name: bootstrap
+          image: {{ include "arangodb.image" . | quote }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          command: [/bin/sh, /opt/arangodb/run-bootstrap.sh]
+          env:
+            - name: ARANGO_ENDPOINT
+              value: {{ printf "tcp://%s-coordinators.%s.svc.%s:8529" (include "arangodb.fullname" .) .Release.Namespace .Values.clusterDomain | quote }}
+            - name: ARANGO_BOOTSTRAP_TIMEOUT
+              value: {{ sub (int .Values.bootstrap.activeDeadlineSeconds) 30 | quote }}
+            {{- include "arangodb.resourceEnvironment" . | nindent 12 }}
+          securityContext:
+            {{- include "arangodb.containerSecurityContext" . | nindent 12 }}
+          resources:
+            {{- toYaml .Values.bootstrap.resources | nindent 12 }}
+          volumeMounts:
+            - {name: config, mountPath: /opt/arangodb, readOnly: true}
+            - {name: tmp, mountPath: /tmp}
+            - {name: jwt, mountPath: /run/secrets/arangodb-jwt, readOnly: true}
+            - {name: admin, mountPath: /run/secrets/arangodb-admin, readOnly: true}
+            {{- if .Values.auth.applicationUsers.existingSecret }}
+            - {name: users, mountPath: /run/secrets/arangodb-users, readOnly: true}
+            {{- end }}
+      volumes:
+        - name: config
+          configMap:
+            name: {{ include "arangodb.fullname" . }}-config
+            defaultMode: 0444
+        - name: tmp
+          emptyDir: {sizeLimit: 256Mi}
+        - name: jwt
+          secret:
+            secretName: {{ .Values.auth.jwt.existingSecret | quote }}
+            defaultMode: 0444
+            items:
+              - {key: {{ .Values.auth.jwt.key | quote }}, path: jwtSecret}
+        - name: admin
+          secret:
+            secretName: {{ .Values.auth.admin.existingSecret | quote }}
+            defaultMode: 0444
+            items:
+              - {key: {{ .Values.auth.admin.usernameKey | quote }}, path: username}
+              - {key: {{ .Values.auth.admin.passwordKey | quote }}, path: password}
+        {{- if .Values.auth.applicationUsers.existingSecret }}
+        - name: users
+          secret:
+            secretName: {{ .Values.auth.applicationUsers.existingSecret | quote }}
+            defaultMode: 0444
+            items:
+              - {key: {{ .Values.auth.applicationUsers.key | quote }}, path: users.json}
+        {{- end }}
+{{- end }}

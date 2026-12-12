@@ -1,0 +1,76 @@
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: {{ include "migration.name" . }}-{{ .Values.phase }}-{{ .Values.runId }}
+  labels:
+    {{- include "migration.labels" . | nindent 4 }}
+spec:
+  backoffLimit: 0
+  activeDeadlineSeconds: {{ .Values.activeDeadlineSeconds }}
+  template:
+    metadata:
+      labels:
+        {{- include "migration.labels" . | nindent 8 }}
+        arangodb-maintenance: "true"
+        arangodb-client: "true"
+    spec:
+      restartPolicy: Never
+      automountServiceAccountToken: false
+      serviceAccountName: {{ include "migration.serviceAccount" . }}
+      securityContext:
+        {{- toYaml .Values.podSecurityContext | nindent 8 }}
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      containers:
+        - name: migrate
+          image: {{ printf "%s:%s@%s" .Values.image.repository .Values.image.tag .Values.image.digest | quote }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          command: [/bin/sh, /scripts/run.sh]
+          securityContext:
+            {{- toYaml .Values.securityContext | nindent 12 }}
+          resources:
+            {{- toYaml .Values.resources | nindent 12 }}
+          volumeMounts:
+            - {name: scripts, mountPath: /scripts, readOnly: true}
+            - {name: source-auth, mountPath: /auth/source, readOnly: true}
+            - {name: target-auth, mountPath: /auth/target, readOnly: true}
+            - {name: tmp, mountPath: /tmp}
+            - name: dump
+              mountPath: {{ .Values.dump.mountPath | quote }}
+      volumes:
+        - name: scripts
+          configMap:
+            name: {{ include "migration.name" . }}-{{ .Values.phase }}-scripts
+        - name: source-auth
+          secret:
+            secretName: {{ .Values.source.auth.existingSecret | quote }}
+            defaultMode: 0444
+            items:
+              - {key: {{ .Values.source.auth.usernameKey | quote }}, path: username}
+              - {key: {{ .Values.source.auth.passwordKey | quote }}, path: password}
+        - name: target-auth
+          secret:
+            secretName: {{ .Values.target.auth.existingSecret | quote }}
+            defaultMode: 0444
+            items:
+              - {key: {{ .Values.target.auth.usernameKey | quote }}, path: username}
+              - {key: {{ .Values.target.auth.passwordKey | quote }}, path: password}
+        - name: tmp
+          emptyDir: {sizeLimit: 512Mi}
+        - name: dump
+          persistentVolumeClaim:
+            claimName: {{ .Values.dump.existingClaim | quote }}
+      {{- with .Values.nodeSelector }}
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.tolerations }}
+      tolerations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.affinity }}
+      affinity:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}

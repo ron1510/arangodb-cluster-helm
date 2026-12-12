@@ -1,0 +1,28 @@
+image:
+  repository: arangodb
+  tag: "3.11.14"
+  digest: sha256:e83f37055170f647ebca1a09dd65ec850a578d8d4c9b90904de3359b909c1f16
+expectedVersion: "3.11.14"
+phase: preflight
+runId: rehearsal1
+databases: [migration_fixture]
+dump:
+  existingClaim: arangodb-migration-dump
+source:
+  endpoint: tcp://old-arangodb:8529
+  auth:
+    existingSecret: old-arangodb-admin
+target:
+  endpoint: tcp://arango-arangodb-coordinators:8529
+  auth:
+    existingSecret: arangodb-admin
+verification:
+  queries:
+    - database: migration_fixture
+      name: graph-traversal
+      query: 'FOR v IN 1..2 OUTBOUND "vertices/a" GRAPH "fixture_graph" SORT v._key RETURN v._key'
+      expected: [b]
+    - database: migration_fixture
+      name: udf
+      query: 'RETURN TEST::DOUBLE(21)'
+      expected: [42]

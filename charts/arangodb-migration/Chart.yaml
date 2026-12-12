@@ -1,0 +1,7 @@
+apiVersion: v2
+name: arangodb-migration
+description: Explicit logical migration Jobs for ArangoDB 3.11 single servers to clusters
+type: application
+version: 0.1.0
+appVersion: "3.11"
+kubeVersion: ">=1.25.0-0"

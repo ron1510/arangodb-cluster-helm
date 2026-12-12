@@ -1,0 +1,51 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "type": "object",
+  "required": ["image", "phase", "runId", "expectedVersion", "databases", "dump", "source", "target"],
+  "properties": {
+    "image": {
+      "type": "object", "required": ["repository", "tag", "digest"],
+      "properties": {
+        "repository": {"type": "string", "minLength": 1},
+        "tag": {"type": "string", "pattern": "^3\\.11\\.[0-9]+$"},
+        "digest": {"type": "string", "pattern": "^sha256:[0-9a-f]{64}$"},
+        "pullPolicy": {"enum": ["IfNotPresent", "Always", "Never"]}
+      }
+    },
+    "phase": {"enum": ["preflight", "dump", "restore", "verify"]},
+    "runId": {"type": "string", "pattern": "^[a-z0-9](?:[a-z0-9-]{0,10}[a-z0-9])?$", "maxLength": 12},
+    "expectedVersion": {"type": "string", "pattern": "^3\\.11\\.[0-9]+$"},
+    "databases": {"type": "array", "minItems": 1, "uniqueItems": true, "items": {"type": "string", "pattern": "^[A-Za-z_][A-Za-z0-9_-]*$", "maxLength": 64}},
+    "dump": {"type": "object", "required": ["existingClaim", "mountPath"], "properties": {"existingClaim": {"type": "string", "minLength": 1}, "mountPath": {"type": "string", "pattern": "^/[A-Za-z0-9_/-]+$"}}},
+    "source": {"$ref": "#/definitions/connection"},
+    "target": {"$ref": "#/definitions/connection"},
+    "threads": {"type": "integer", "minimum": 1, "maximum": 16},
+    "writesPaused": {"type": "boolean"},
+    "activeDeadlineSeconds": {"type": "integer", "minimum": 60},
+    "verification": {
+      "type": "object", "required": ["queries", "minimumDBServers", "syncTimeoutSeconds"],
+      "properties": {
+        "syncTimeoutSeconds": {"type": "integer", "minimum": 1, "maximum": 7200},
+        "minimumDBServers": {"type": "integer", "minimum": 3},
+        "queries": {
+          "type": "array", "items": {
+            "type": "object", "required": ["database", "name", "query", "expected"], "additionalProperties": false,
+            "properties": {"database": {"type": "string"}, "name": {"type": "string", "minLength": 1}, "query": {"type": "string", "minLength": 1}, "bindVars": {"type": "object"}, "expected": {"type": "array"}}
+          }
+        }
+      }
+    }
+  },
+  "definitions": {
+    "connection": {
+      "type": "object", "required": ["endpoint", "auth"],
+      "properties": {
+        "endpoint": {"type": "string", "pattern": "^(tcp|http)://[A-Za-z0-9][A-Za-z0-9.:-]*:[0-9]+$"},
+        "auth": {
+          "type": "object", "required": ["existingSecret", "usernameKey", "passwordKey"],
+          "properties": {"existingSecret": {"type": "string", "minLength": 1}, "usernameKey": {"type": "string", "minLength": 1}, "passwordKey": {"type": "string", "minLength": 1}}
+        }
+      }
+    }
+  }
+}

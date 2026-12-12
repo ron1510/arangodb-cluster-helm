@@ -1,0 +1,128 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "arangodb.fullname" . }}-coordinators
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "arangodb.labels" . | nindent 4 }}
+    app.kubernetes.io/component: coordinators
+spec:
+  replicas: {{ .Values.coordinators.replicas }}
+  revisionHistoryLimit: 3
+  minReadySeconds: 10
+  progressDeadlineSeconds: 1800
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 1
+      maxUnavailable: 0
+  selector:
+    matchLabels:
+      {{- include "arangodb.selectorLabels" . | nindent 6 }}
+      app.kubernetes.io/component: coordinators
+  template:
+    metadata:
+      labels:
+        {{- include "arangodb.selectorLabels" . | nindent 8 }}
+        app.kubernetes.io/component: coordinators
+      annotations:
+        checksum/config: {{ include (print $.Template.BasePath "/configmap.yaml") . | sha256sum }}
+    spec:
+      serviceAccountName: {{ include "arangodb.serviceAccountName" . }}
+      automountServiceAccountToken: false
+      terminationGracePeriodSeconds: {{ .Values.coordinators.terminationGracePeriodSeconds }}
+      securityContext:
+        {{- include "arangodb.podSecurityContext" . | nindent 8 }}
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.coordinators.nodeSelector }}
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.coordinators.tolerations }}
+      tolerations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      affinity:
+        {{- include "arangodb.affinity" (dict "root" . "role" "coordinators") | nindent 8 }}
+      containers:
+        - name: arangodb
+          image: {{ include "arangodb.image" . | quote }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          command: [arangod]
+          args:
+            - --configuration=/opt/arangodb/arangod.conf
+            - --cluster.my-role=COORDINATOR
+            - --cluster.my-address=tcp://$(POD_IP):8529
+            - --cluster.default-replication-factor=2
+            - --cluster.system-replication-factor=2
+            - --cluster.write-concern=1
+            {{- range $i := until 3 }}
+            - {{ printf "--cluster.agency-endpoint=tcp://%s-agents-%d.%s-agents.%s.svc.%s:8529" (include "arangodb.fullname" $) $i (include "arangodb.fullname" $) $.Release.Namespace $.Values.clusterDomain | quote }}
+            {{- end }}
+          env:
+            - name: POD_IP
+              valueFrom:
+                fieldRef:
+                  fieldPath: status.podIP
+            - {name: ARANGO_ROLE, value: COORDINATOR}
+            - name: ARANGO_DRAIN_TIMEOUT
+              value: {{ .Values.coordinators.drain.timeoutSeconds | quote }}
+            - name: ARANGO_ENDPOINT_PROPAGATION_SECONDS
+              value: {{ .Values.coordinators.drain.endpointPropagationSeconds | quote }}
+            {{- include "arangodb.resourceEnvironment" . | nindent 12 }}
+          ports:
+            - {name: arango, containerPort: 8529, protocol: TCP}
+          securityContext:
+            {{- include "arangodb.containerSecurityContext" . | nindent 12 }}
+          resources:
+            {{- toYaml .Values.coordinators.resources | nindent 12 }}
+          startupProbe:
+            tcpSocket: {port: arango}
+            {{- toYaml .Values.probes.startup | nindent 12 }}
+          livenessProbe:
+            tcpSocket: {port: arango}
+            {{- toYaml .Values.probes.liveness | nindent 12 }}
+          readinessProbe:
+            exec:
+              command:
+                - arangosh
+                - --configuration=none
+                - --javascript.startup-directory=/usr/share/arangodb3/js
+                - --log.output=+
+                - --server.endpoint=tcp://127.0.0.1:8529
+                - --server.jwt-secret-keyfile=/run/secrets/arangodb-jwt/jwtSecret
+                - --server.connection-timeout=2
+                - --server.request-timeout=3
+                - --javascript.execute=/opt/arangodb/readiness.js
+            {{- toYaml .Values.probes.readiness | nindent 12 }}
+          lifecycle:
+            preStop:
+              exec:
+                command: [/bin/sh, /opt/arangodb/prestop.sh]
+          volumeMounts:
+            - {name: data, mountPath: /var/lib/arangodb3}
+            - {name: apps, mountPath: /var/lib/arangodb3-apps}
+            - {name: tmp, mountPath: /tmp}
+            - {name: config, mountPath: /opt/arangodb, readOnly: true}
+            - {name: jwt, mountPath: /run/secrets/arangodb-jwt, readOnly: true}
+      volumes:
+        - name: data
+          emptyDir: {sizeLimit: 256Mi}
+        - name: apps
+          emptyDir: {sizeLimit: 256Mi}
+        - name: tmp
+          emptyDir: {sizeLimit: 512Mi}
+        - name: config
+          configMap:
+            name: {{ include "arangodb.fullname" . }}-config
+            defaultMode: 0444
+        - name: jwt
+          secret:
+            secretName: {{ .Values.auth.jwt.existingSecret | quote }}
+            defaultMode: 0444
+            items:
+              - key: {{ .Values.auth.jwt.key | quote }}
+                path: jwtSecret

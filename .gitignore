@@ -1,0 +1,8 @@
+node_modules/
+.tools/
+.artifacts/
+coverage/
+*.tgz
+*-local.yaml
+credentials/
+results/
